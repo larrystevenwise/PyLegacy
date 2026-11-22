@@ -141,62 +141,79 @@ def stevocab_thread(engine_gui, logger):
                 check=False
             )
 
-    BELL_START = 15000
-    BELL_TOGGLE = 22000
-    last_bell_zone = 0
+    BELL_TOGGLE = 26000
     bell_on = False
+    bell_armed = True
+    zone = 0
 
     def process_bell(t2x):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
-        nonlocal last_bell_zone
-        nonlocal bell_on
+        nonlocal bell_on, bell_armed, zone
+
+        if t2x < STICK_CENTER:
+            #print(f"NON BELL - IGNORING T2X={t2x}")
+            return
 
         #
-        # Zones:
+        # Center
         #
-        # 0 = center
-        # 1 = ding
-        # 2 = toggle
-        #
+        if t2x == STICK_CENTER:
+            """
+            if bell_armed:
+                #print(f"CENTER STICK - ALREADY ARMED T2X={t2x}")
+                return
 
-        if t2x < BELL_START:
-            zone = 0
+            #print(f"CENTER STICK - ARMING T2X={t2x}")
+            """
+            if zone == 0:
+                #print(f"CENTER STICK - ZONE 0 T2X={t2x}")
+                return
 
-        elif t2x < BELL_TOGGLE:
-            zone = 1
-
-        else:
-            zone = 2
-
-        #
-        # Generate event only when entering a zone
-        #
-        if zone != last_bell_zone:
+            bell_armed = True
             tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
-            print(f"ZONE={zone} TMCC_ID={tmcc_id}")
-
 
             #
             # Center -> Ding
             #
             if zone == 1:
-                print("BELL DING")
-                CommandReq(TMCC2EngineCommandEnum.RING_BELL, tmcc_id).send()
+
+                if not bell_on:
+                    print(f"BELL DING ZONE={zone} TMCC_ID={tmcc_id}")
+                    CommandReq(TMCC2EngineCommandEnum.RING_BELL, tmcc_id).send()
 
             #
             # Push all the way up
             #
             elif zone == 2:
-                print("BELL TOGGLE")
 
                 if not bell_on:
+                    print(f"BELL ON ZONE={zone} TMCC_ID={tmcc_id}")
                     CommandReq(TMCC2EngineCommandEnum.BELL_ON, tmcc_id).send()
                     bell_on = True
                 else:
+                    print(f"BELL OFF ZONE={zone} TMCC_ID={tmcc_id}")
                     CommandReq(TMCC2EngineCommandEnum.BELL_OFF, tmcc_id).send()
                     bell_on = False
+            else:
+                    print(f"NO BELL ZONE={zone} TMCC_ID={tmcc_id}")
 
-            last_bell_zone = zone
+            zone = 0
+            return
+
+        #
+        # Zones:
+        #
+        # 1 = ding
+        # 2 = toggle
+        #
+        if t2x < BELL_TOGGLE:
+            #print(f"ARMED TO DING T2X={t2x}")
+            zone = 1
+
+        else:
+            #print(f"ARMED TO TOGGLE T2X={t2x}")
+            zone = 2
+
 
     last_quill = -1
 
@@ -222,7 +239,10 @@ def stevocab_thread(engine_gui, logger):
             (    0,15),
         ]
 
-        if t2x >= STICK_CENTER:
+        if t2x > STICK_CENTER:
+            return
+
+        if t2x == STICK_CENTER:
             quill = 0
         else:
             quill = 15
