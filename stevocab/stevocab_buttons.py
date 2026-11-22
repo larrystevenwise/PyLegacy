@@ -15,7 +15,7 @@ from time import sleep
 # StevoCab controls
 #
 
-def stevocab_thread():
+def stevocab_thread(engine_gui, logger):
     from gpiozero import RotaryEncoder, Button
 
     import board
@@ -30,11 +30,6 @@ def stevocab_thread():
     import subprocess
 
     screen_saver_enabled = False
-    SCREEN_IDLE_SECS = 120    # 2 minutes
-
-    last_activity = monotonic()
-    screen_on = True
-
 
     #
     # EC11 Rotary Encoder
@@ -102,7 +97,6 @@ def stevocab_thread():
     def speed_changed():
         from pytrain import CommandReq, TMCC2EngineCommandEnum
         nonlocal speed
-        global engine_gui
 
         val = encoder.value
 
@@ -124,7 +118,6 @@ def stevocab_thread():
     def toggle_direction():
         from pytrain import CommandReq, TMCC2EngineCommandEnum
         nonlocal speed
-        global engine_gui
 
         speed = 0
 
@@ -150,12 +143,13 @@ def stevocab_thread():
 
     BELL_START = 15000
     BELL_TOGGLE = 22000
+    last_bell_zone = 0
+    bell_on = False
 
     def process_bell(t2x):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
         nonlocal last_bell_zone
         nonlocal bell_on
-        global engine_gui
 
         #
         # Zones:
@@ -204,10 +198,11 @@ def stevocab_thread():
 
             last_bell_zone = zone
 
+    last_quill = -1
+
     def process_quilling(t2x):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
         nonlocal last_quill
-        global engine_gui
 
         QUILL_MAP = [
             (12000, 1),
@@ -251,7 +246,6 @@ def stevocab_thread():
 
     REAR_COUPLER_THRESHOLD = 6000
     FRONT_COUPLER_THRESHOLD = 20000
-
 
     def process_coupler(t2y):
         nonlocal last_coupler_zone
@@ -297,11 +291,49 @@ def stevocab_thread():
 
     STICK_CENTER = 13000
     STICK_DEADBAND = 500
+    AXIS_RATIO = 1.5
 
-    def normalize_axis(raw):
-        if abs(raw - STICK_CENTER) <= STICK_DEADBAND:
-            return STICK_CENTER
-        return raw
+    def normalize_stick(x, y):
+
+        dx = abs(x - STICK_CENTER)
+        dy = abs(y - STICK_CENTER)
+
+        #
+        # Apply deadband
+        #
+
+        if dx <= STICK_DEADBAND:
+            x = STICK_CENTER
+            dx = 0
+
+        if dy <= STICK_DEADBAND:
+            y = STICK_CENTER
+            dy = 0
+
+        #
+        # Axis dominance
+        #
+
+        if dx > (dy * AXIS_RATIO):
+            #
+            # X wins
+            #
+            y = STICK_CENTER
+
+        elif dy > (dx * AXIS_RATIO):
+            #
+            # Y wins
+            #
+            x = STICK_CENTER
+
+        else:
+            #
+            # Diagonal / ambiguous
+            #
+            x = STICK_CENTER
+            y = STICK_CENTER
+
+        return x, y
 
     #
     # Wire callbacks
@@ -322,22 +354,13 @@ def stevocab_thread():
     thumb1_btn.when_held = maybe_shutdown
     thumb2_btn.when_held = maybe_shutdown
 
-    last_quill = -1
-    last_bell_zone = 0
-    bell_on = False
-
-    last_t1x = normalize_axis(thumb1_x.value)
-    last_t1y = normalize_axis(thumb1_y.value)
-
-    last_t2x = normalize_axis(thumb2_x.value)
-    last_t2y = normalize_axis(thumb2_y.value)
+    last_t1x, last_t1y = normalize_stick(thumb1_x.value, thumb1_y.value)
+    last_t2x, last_t2y = normalize_stick(thumb2_x.value, thumb2_y.value)
 
     while True:
 
-        t1x = normalize_axis(thumb1_x.value)
-        t1y = normalize_axis(thumb1_y.value)
-        t2x = normalize_axis(thumb2_x.value)
-        t2y = normalize_axis(thumb2_y.value)
+        t1x, t1y = normalize_stick(thumb1_x.value, thumb1_y.value)
+        t2x, t2y = normalize_stick(thumb2_x.value, thumb2_y.value)
 
         process_quilling(t2x)
         process_bell(t2x)
@@ -367,6 +390,7 @@ engine_gui = EngineGui(scope=CommandScope.ENGINE, tmcc_id=None, scale_by=0.8, wi
 
 Thread(
     target=stevocab_thread,
+    args=(engine_gui,logger,),
     daemon=True,
     name="StevoCab"
 ).start()
