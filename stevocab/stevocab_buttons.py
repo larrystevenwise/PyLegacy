@@ -309,6 +309,29 @@ def stevocab_thread(engine_gui, logger):
 
         last_coupler_zone = zone
 
+    boost_active = False
+    brake_active = False
+
+    last_boost_send = 0
+    last_brake_send = 0
+
+    BOOST_PERIOD = 0.30
+    BOOST_THRESHOLD = 20000
+    BRAKE_THRESHOLD = 6000
+
+    def process_boost_brake(t1x):
+        nonlocal boost_active
+        nonlocal brake_active
+
+        boost_active = False
+        brake_active = False
+
+        if t1x >= BOOST_THRESHOLD:
+            boost_active = True
+
+        elif t1x <= BRAKE_THRESHOLD:
+            brake_active = True
+
     STICK_CENTER = 13000
     STICK_DEADBAND = 500
     AXIS_RATIO = 1.5
@@ -385,6 +408,25 @@ def stevocab_thread(engine_gui, logger):
         process_quilling(t2x)
         process_bell(t2x)
         process_coupler(t2y)
+        process_boost_brake(t1x)
+
+        now = monotonic()
+
+        if boost_active and now - last_boost_send > BOOST_PERIOD:
+
+            print("BOOST")
+
+            # send BOOST_SPEED command
+
+            last_boost_send = now
+
+        if brake_active and now - last_brake_send > BOOST_PERIOD:
+
+            print("BRAKE")
+
+            # send BRAKE_SPEED command
+
+            last_brake_send = now
 
         last_t1x = t1x
         last_t1y = t1y
