@@ -112,8 +112,9 @@ def stevocab_thread(engine_gui, logger):
         encoder.steps = 0
 
         tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
-        print(f"SPEED={speed} TMCC_ID={tmcc_id}")
-        CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, tmcc_id, speed).send()
+        if (tmcc_id > 0):
+            print(f"SPEED={speed} TMCC_ID={tmcc_id}")
+            CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, tmcc_id, speed).send()
 
     def toggle_direction():
         from pytrain import CommandReq, TMCC2EngineCommandEnum
@@ -122,9 +123,10 @@ def stevocab_thread(engine_gui, logger):
         speed = 0
 
         tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
-        print(f"TOGGLE_DIR TMCC_ID={tmcc_id}")
-        CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, tmcc_id, 0).send()
-        CommandReq(TMCC2EngineCommandEnum.TOGGLE_DIRECTION, tmcc_id).send()
+        if (tmcc_id > 0):
+            print(f"TOGGLE_DIR TMCC_ID={tmcc_id}")
+            CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, tmcc_id, 0).send()
+            CommandReq(TMCC2EngineCommandEnum.TOGGLE_DIRECTION, tmcc_id).send()
 
     def halt():
         from pytrain import CommandReq, TMCC1HaltCommandEnum
@@ -146,7 +148,7 @@ def stevocab_thread(engine_gui, logger):
     bell_armed = True
     zone = 0
 
-    def process_bell(t2x):
+    def process_bell(t2x, tmcc_id):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
         nonlocal bell_on, bell_armed, zone
 
@@ -170,7 +172,6 @@ def stevocab_thread(engine_gui, logger):
                 return
 
             bell_armed = True
-            tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
 
             #
             # Center -> Ding
@@ -217,7 +218,7 @@ def stevocab_thread(engine_gui, logger):
 
     last_quill = -1
 
-    def process_quilling(t2x):
+    def process_quilling(t2x, tmcc_id):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
         nonlocal last_quill
 
@@ -256,7 +257,6 @@ def stevocab_thread(engine_gui, logger):
         #
         if quill > 0 & quill != last_quill:
 
-            tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
             print(f"QUILL={quill} TMCC_ID={tmcc_id}")
             CommandReq(TMCC2EngineCommandEnum.QUILLING_HORN, tmcc_id, quill).send()
 
@@ -267,8 +267,9 @@ def stevocab_thread(engine_gui, logger):
     REAR_COUPLER_THRESHOLD = 6000
     FRONT_COUPLER_THRESHOLD = 20000
 
-    def process_coupler(t2y):
+    def process_coupler(t2y, tmcc_id):
         nonlocal last_coupler_zone
+        from pytrain import CommandReq, TMCC2EngineCommandEnum
 
         #
         # Zones:
@@ -295,17 +296,13 @@ def stevocab_thread(engine_gui, logger):
 
             if zone == -1:
 
-                print("REAR_COUPLER")
-
-                # TODO:
-                # cab.rear_coupler()
+                print(f"REAR_COUPLER TMCC_ID={tmcc_id}")
+                CommandReq(TMCC2EngineCommandEnum.REAR_COUPLER, tmcc_id).send()
 
             elif zone == 1:
 
-                print("FRONT_COUPLER")
-
-                # TODO:
-                # cab.front_coupler()
+                print(f"FRONT_COUPLER TMCC_ID={tmcc_id}")
+                CommandReq(TMCC2EngineCommandEnum.FRONT_COUPLER, tmcc_id).send()
 
         last_coupler_zone = zone
 
@@ -319,7 +316,7 @@ def stevocab_thread(engine_gui, logger):
     BOOST_THRESHOLD = 20000
     BRAKE_THRESHOLD = 6000
 
-    def process_boost_brake(t1x):
+    def process_boost_brake(t1x, tmcc_id):
         nonlocal boost_active
         nonlocal brake_active
 
@@ -401,38 +398,37 @@ def stevocab_thread(engine_gui, logger):
     last_t2x, last_t2y = normalize_stick(thumb2_x.value, thumb2_y.value)
 
     while True:
+        from pytrain import CommandReq, TMCC2EngineCommandEnum
 
-        t1x, t1y = normalize_stick(thumb1_x.value, thumb1_y.value)
-        t2x, t2y = normalize_stick(thumb2_x.value, thumb2_y.value)
+        tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
+        if (tmcc_id > 0):
+            t1x, t1y = normalize_stick(thumb1_x.value, thumb1_y.value)
+            t2x, t2y = normalize_stick(thumb2_x.value, thumb2_y.value)
 
-        process_quilling(t2x)
-        process_bell(t2x)
-        process_coupler(t2y)
-        process_boost_brake(t1x)
+            process_quilling(t2x, tmcc_id)
+            process_bell(t2x, tmcc_id)
+            process_coupler(t2y, tmcc_id)
+            process_boost_brake(t1x, tmcc_id)
 
-        now = monotonic()
+            now = monotonic()
 
-        if boost_active and now - last_boost_send > BOOST_PERIOD:
+            if boost_active and now - last_boost_send > BOOST_PERIOD:
 
-            print("BOOST")
+                print(f"BOOST_SPEED TMCC_ID={tmcc_id}")
+                CommandReq(TMCC2EngineCommandEnum.BOOST_SPEED, tmcc_id).send()
+                last_boost_send = now
 
-            # send BOOST_SPEED command
+            if brake_active and now - last_brake_send > BOOST_PERIOD:
 
-            last_boost_send = now
+                print(f"BRAKE_SPEED TMCC_ID={tmcc_id}")
+                CommandReq(TMCC2EngineCommandEnum.BRAKE_SPEED, tmcc_id).send()
+                last_brake_send = now
 
-        if brake_active and now - last_brake_send > BOOST_PERIOD:
+            last_t1x = t1x
+            last_t1y = t1y
 
-            print("BRAKE")
-
-            # send BRAKE_SPEED command
-
-            last_brake_send = now
-
-        last_t1x = t1x
-        last_t1y = t1y
-
-        last_t2x = t2x
-        last_t2y = t2y
+            last_t2x = t2x
+            last_t2y = t2y
 
         sleep(0.05)
 
