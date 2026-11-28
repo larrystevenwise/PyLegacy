@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, Any, Dict, List, TypeVar
 
 from .comp_data import (
     BASE_TO_TMCC2_SMOKE_MAP,
-    CompDataHandler,
     CompDataMixin,
     decode_tmcc_speed,
     encode_tmcc_speed,
@@ -855,17 +854,18 @@ class EngineState(ComponentState):
             if command.is_valid(EngineBits.TARGET_SPEED) and command.target_speed is not None:
                 self.comp_data.target_speed = command.target_speed
         elif (
-            isinstance(command, BaseReq)
-            and command.pdi_command == PdiCommand.BASE_MEMORY
-            and command.status == 0
+            (
+                (isinstance(command, BaseReq) and command.pdi_command == PdiCommand.BASE_MEMORY and command.status == 0)
+                or (isinstance(command, D4Req) and command.action in {D4Action.QUERY, D4Action.UPDATE})
+            )
+            and command.start is not None
+            and command.data_length is not None
             and command.data_bytes is not None
+            and self.comp_data is not None
         ):
-            # process the field update sent by the Base 3
-            from .comp_data import BASE_MEMORY_ENGINE_READ_MAP
-
-            tpl = BASE_MEMORY_ENGINE_READ_MAP.get(command.start, None)
-            if isinstance(tpl, CompDataHandler):
-                setattr(self.comp_data, tpl.field, tpl.from_bytes(command.data_bytes))
+            data = command.data_bytes[: command.data_length]
+            for field, value in self.comp_data.parse_partial(data, command.start, d4=isinstance(command, D4Req)):
+                setattr(self.comp_data, field, value)
         elif isinstance(command, IrdaReq) and command.action == IrdaAction.DATA:
             self._prod_year = command.year
         elif isinstance(command, D4Req):
@@ -977,6 +977,26 @@ class EngineState(ComponentState):
                 else:
                     new_dir = None
         return new_dir
+
+    def clear_train_data(self) -> None:
+        if self._comp_data:
+            updates = []
+            updates.extend(
+                self._comp_data.field_to_updates(
+                    "CLEAR_TRAIN_INFO_2D", self.tmcc_id, self.scope, legacy=self.is_legacy
+                ),
+            )
+            if self.is_d4:
+                updates.extend(
+                    self._comp_data.field_to_updates(
+                        "CLEAR_TRAIN_INFO_4D", self.tmcc_id, self.scope, legacy=self.is_legacy
+                    ),
+                )
+            # send requests
+            for update in updates:
+                req = update.as_request(self.tmcc_id, self.scope, record_no=self.record_no)
+                if req is not None:
+                    req.send()
 
     def as_bytes(self) -> list[bytes]:
         from ..pdi.base_req import BaseReq
