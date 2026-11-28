@@ -112,7 +112,7 @@ def stevocab_thread(engine_gui, logger):
         encoder.steps = 0
 
         tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
-        if (tmcc_id > 0):
+        if tmcc_id > 0:
             print(f"SPEED={speed} TMCC_ID={tmcc_id}")
             CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, tmcc_id, speed).send()
 
@@ -123,7 +123,7 @@ def stevocab_thread(engine_gui, logger):
         speed = 0
 
         tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
-        if (tmcc_id > 0):
+        if tmcc_id > 0:
             print(f"TOGGLE_DIR TMCC_ID={tmcc_id}")
             CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, tmcc_id, 0).send()
             CommandReq(TMCC2EngineCommandEnum.TOGGLE_DIRECTION, tmcc_id).send()
@@ -155,10 +155,66 @@ def stevocab_thread(engine_gui, logger):
             return
 
         tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
-        if (tmcc_id > 0):
+        if tmcc_id > 0:
             speed = 0
             print(f"STOP TMCC_ID={tmcc_id}")
             CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, tmcc_id, speed).send()
+
+    from threading import Thread
+    from time import sleep
+
+    crossing_active = False
+
+    def send_quill(quill, tmcc_id):
+        from pytrain import CommandReq, TMCC2EngineCommandEnum
+
+        print(f"QUILLING_HORN={quill} TMCC_ID={tmcc_id}")
+        CommandReq(TMCC2EngineCommandEnum.QUILLING_HORN, tmcc_id, quill).send()
+
+    def crossing_whistle(engine_gui, logging):
+        from pytrain import TMCC2EngineCommandEnum
+        nonlocal crossing_active
+
+        if crossing_active:
+            return
+
+        tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
+        if tmcc_id == 0:
+            return
+
+        crossing_active = True
+
+        try:
+
+            #
+            # LONG
+            #
+            send_quill(15, tmcc_id)
+            sleep(1.10)
+
+            #
+            # LONG
+            #
+            send_quill(15, tmcc_id)
+            sleep(1.10)
+
+            #
+            # SHORT
+            #
+            send_quill(8, tmcc_id)
+            sleep(0.35)
+
+            #
+            # LONG
+            #
+            send_quill(15, tmcc_id)
+            sleep(1.10)
+
+            send_quill(0, tmcc_id)
+
+        finally:
+            crossing_active = False
+
 
     from time import monotonic
 
@@ -231,6 +287,7 @@ def stevocab_thread(engine_gui, logger):
     def process_quilling(t2x, tmcc_id):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
         nonlocal last_quill
+        nonlocal crossing_active
 
         QUILL_MAP = [
             (12000, 1),
@@ -253,6 +310,9 @@ def stevocab_thread(engine_gui, logger):
         if t2x > STICK_CENTER:
             return
 
+        if crossing_active:
+            return
+
         if t2x == STICK_CENTER:
             quill = 0
         else:
@@ -267,8 +327,7 @@ def stevocab_thread(engine_gui, logger):
         #
         if quill > 0 & quill != last_quill:
 
-            print(f"QUILL={quill} TMCC_ID={tmcc_id}")
-            CommandReq(TMCC2EngineCommandEnum.QUILLING_HORN, tmcc_id, quill).send()
+            send_quill(quill, tmcc_id)
 
         last_quill = quill
 
@@ -397,22 +456,28 @@ def stevocab_thread(engine_gui, logger):
 
     print("StevoCab controls initialized")
 
-    #
-    # Thumbstick polling loop
-    #
-
     thumb1_btn.when_held = maybe_shutdown
     thumb1_btn.when_pressed = stop_train
+
     thumb2_btn.when_held = maybe_shutdown
+    thumb2_btn.when_pressed = lambda: Thread(
+        target=crossing_whistle,
+        args=(engine_gui,logger,),
+        daemon=True
+    ).start()
 
     last_t1x, last_t1y = normalize_stick(thumb1_x.value, thumb1_y.value)
     last_t2x, last_t2y = normalize_stick(thumb2_x.value, thumb2_y.value)
+
+    #
+    # Thumbstick polling loop
+    #
 
     while True:
         from pytrain import CommandReq, TMCC2EngineCommandEnum
 
         tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
-        if (tmcc_id > 0):
+        if tmcc_id > 0:
             t1x, t1y = normalize_stick(thumb1_x.value, thumb1_y.value)
             t2x, t2y = normalize_stick(thumb2_x.value, thumb2_y.value)
 
