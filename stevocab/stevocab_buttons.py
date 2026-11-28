@@ -143,77 +143,87 @@ def stevocab_thread(engine_gui, logger):
                 check=False
             )
 
-    BELL_TOGGLE = 26000
+    def stop_train():
+        from pytrain import CommandReq, TMCC2EngineCommandEnum
+        nonlocal speed
+
+        #
+        # Ignore if both thumbs are pressed;
+        # shutdown logic owns that gesture.
+        #
+        if thumb2_btn.is_pressed:
+            return
+
+        tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
+        if (tmcc_id > 0):
+            speed = 0
+            print(f"STOP TMCC_ID={tmcc_id}")
+            CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, tmcc_id, speed).send()
+
+    from time import monotonic
+
     bell_on = False
-    bell_armed = True
-    zone = 0
+
+    bell_active = False
+    bell_press_time = None
 
     def process_bell(t2x, tmcc_id):
-        from pytrain import CommandReq, TMCC2EngineCommandEnum
-        nonlocal bell_on, bell_armed, zone
+
+        nonlocal bell_on
+        nonlocal bell_active
+        nonlocal bell_press_time
 
         if t2x < STICK_CENTER:
-            #print(f"NON BELL - IGNORING T2X={t2x}")
             return
 
         #
-        # Center
+        # Active whenever stick is right of center.
         #
-        if t2x == STICK_CENTER:
-            """
-            if bell_armed:
-                #print(f"CENTER STICK - ALREADY ARMED T2X={t2x}")
-                return
+        active = (t2x > STICK_CENTER)
 
-            #print(f"CENTER STICK - ARMING T2X={t2x}")
-            """
-            if zone == 0:
-                #print(f"CENTER STICK - ZONE 0 T2X={t2x}")
-                return
+        #
+        # Rising edge
+        #
+        if active and not bell_active:
 
-            bell_armed = True
+            bell_active = True
+            bell_press_time = monotonic()
+            return
 
-            #
-            # Center -> Ding
-            #
-            if zone == 1:
+        #
+        # Falling edge (back to center)
+        #
+        if not active and bell_active:
 
-                if not bell_on:
-                    print(f"BELL DING ZONE={zone} TMCC_ID={tmcc_id}")
-                    CommandReq(TMCC2EngineCommandEnum.RING_BELL, tmcc_id).send()
+            bell_active = False
+
+            duration = monotonic() - bell_press_time
+            bell_press_time = None
 
             #
-            # Push all the way up
+            # Short push => Ding
             #
-            elif zone == 2:
+            if duration < 1.0:
 
-                if not bell_on:
-                    print(f"BELL ON ZONE={zone} TMCC_ID={tmcc_id}")
-                    CommandReq(TMCC2EngineCommandEnum.BELL_ON, tmcc_id).send()
-                    bell_on = True
-                else:
-                    print(f"BELL OFF ZONE={zone} TMCC_ID={tmcc_id}")
-                    CommandReq(TMCC2EngineCommandEnum.BELL_OFF, tmcc_id).send()
-                    bell_on = False
+                print(f"BELL_DING TMCC_ID={tmcc_id}")
+                CommandReq(TMCC2EngineCommandEnum.RING_BELL, tmcc_id).send()
+
+            #
+            # Long push => Toggle Bell
+            #
             else:
-                    print(f"NO BELL ZONE={zone} TMCC_ID={tmcc_id}")
 
-            zone = 0
-            return
+                bell_on = not bell_on
 
-        #
-        # Zones:
-        #
-        # 1 = ding
-        # 2 = toggle
-        #
-        if t2x < BELL_TOGGLE:
-            #print(f"ARMED TO DING T2X={t2x}")
-            zone = 1
+                if bell_on:
 
-        else:
-            #print(f"ARMED TO TOGGLE T2X={t2x}")
-            zone = 2
+                    print(f"BELL_ON TMCC_ID={tmcc_id}")
+                    CommandReq(TMCC2EngineCommandEnum.BELL_ON, tmcc_id).send()
+
+                else:
+
+                    print(f"BELL_OFF TMCC_ID={tmcc_id}")
+                    CommandReq(TMCC2EngineCommandEnum.BELL_OFF, tmcc_id).send()
 
 
     last_quill = -1
@@ -392,6 +402,7 @@ def stevocab_thread(engine_gui, logger):
     #
 
     thumb1_btn.when_held = maybe_shutdown
+    thumb1_btn.when_pressed = stop_train
     thumb2_btn.when_held = maybe_shutdown
 
     last_t1x, last_t1y = normalize_stick(thumb1_x.value, thumb1_y.value)
