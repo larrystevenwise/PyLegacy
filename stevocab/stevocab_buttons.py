@@ -24,13 +24,6 @@ def stevocab_thread(engine_gui, logger):
     from adafruit_ads1x15.ads1115 import ADS1115
     from adafruit_ads1x15.analog_in import AnalogIn
 
- 
-    # screen saver 
-    from time import monotonic
-    import subprocess
-
-    screen_saver_enabled = False
-
     #
     # EC11 Rotary Encoder
     #
@@ -174,6 +167,13 @@ def stevocab_thread(engine_gui, logger):
     def crossing_whistle(engine_gui, logging):
         from pytrain import TMCC2EngineCommandEnum
         nonlocal crossing_active
+
+        #
+        # Ignore if both thumbs are pressed;
+        # shutdown logic owns that gesture.
+        #
+        if thumb1_btn.is_pressed:
+            return
 
         if crossing_active:
             return
