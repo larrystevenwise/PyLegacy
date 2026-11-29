@@ -193,23 +193,10 @@ GPIO25 = Right Thumb Button
 
 ---
 
-# Current Status
+# Project Status
 
-Working:
+StevoCab is a working prototype and is currently in alpha testing.
 
-- Throttle
-- Direction
-- HALT
-- Boost
-- Brake
-- Stop Train
-- Bell Ding
-- Bell Toggle
-- Quilling Whistle
-- Grade Crossing Whistle
-- Front Coupler
-- Rear Coupler
-- Multi-Locomotive State Tracking
-- Linux Shutdown Gesture
+Most primary Legacy locomotive functions are operational through the hardware controls, but both the hardware and software are still evolving. Control mappings, state management, enclosure design, and PyTrain integration are expected to continue changing as real-world operating experience is gained.
 
-StevoCab is currently operational as a full-function physical controller for PyTrain and Lionel Legacy locomotives.
+The current goal is proving the overall concept and refining the operator experience rather than delivering a finished product.
