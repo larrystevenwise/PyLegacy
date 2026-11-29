@@ -120,11 +120,11 @@ def stevocab_thread(engine_gui, logger):
 
     ads = ADS1115(i2c)
 
-    thumb1_x = AnalogIn(ads, 0)
-    thumb1_y = AnalogIn(ads, 1)
+    thumb1_updown = AnalogIn(ads, 0)
+    thumb1_leftright = AnalogIn(ads, 1)
 
-    thumb2_x = AnalogIn(ads, 2)
-    thumb2_y = AnalogIn(ads, 3)
+    thumb2_updown = AnalogIn(ads, 2)
+    thumb2_leftright = AnalogIn(ads, 3)
 
     #
     # Rotary callbacks
@@ -258,15 +258,15 @@ def stevocab_thread(engine_gui, logger):
 
     from time import monotonic
 
-    def process_bell(t2x, state):
+    def process_bell(t2_ud, state):
 
-        if t2x < STICK_CENTER:
+        if t2_ud < STICK_CENTER:
             return
 
         #
-        # Active whenever stick is right of center.
+        # Active whenever stick is up of center.
         #
-        active = (t2x > STICK_CENTER)
+        active = (t2_ud > STICK_CENTER)
 
         #
         # Rising edge
@@ -313,7 +313,7 @@ def stevocab_thread(engine_gui, logger):
                     CommandReq(TMCC2EngineCommandEnum.BELL_OFF, state.tmcc_id).send()
 
 
-    def process_quilling(t2x, state):
+    def process_quilling(t2_ud, state):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
 
         QUILL_MAP = [
@@ -334,18 +334,18 @@ def stevocab_thread(engine_gui, logger):
             (    0,15),
         ]
 
-        if t2x > STICK_CENTER:
+        if t2_ud > STICK_CENTER:
             return
 
         if state.crossing_active:
             return
 
-        if t2x == STICK_CENTER:
+        if t2_ud == STICK_CENTER:
             quill = 0
         else:
             quill = 15
             for threshold, q in QUILL_MAP:
-                if t2x >= threshold:
+                if t2_ud >= threshold:
                     quill = q
                     break
 
@@ -361,7 +361,7 @@ def stevocab_thread(engine_gui, logger):
     REAR_COUPLER_THRESHOLD = 6000
     FRONT_COUPLER_THRESHOLD = 20000
 
-    def process_coupler(t2y, state):
+    def process_coupler(t2_lr, state):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
 
         #
@@ -372,10 +372,10 @@ def stevocab_thread(engine_gui, logger):
         #  1 = FRONT (right of center)
         #
 
-        if t2y <= REAR_COUPLER_THRESHOLD:
+        if t2_lr <= REAR_COUPLER_THRESHOLD:
             zone = -1
 
-        elif t2y >= FRONT_COUPLER_THRESHOLD:
+        elif t2_lr >= FRONT_COUPLER_THRESHOLD:
             zone = 1
 
         else:
@@ -403,62 +403,62 @@ def stevocab_thread(engine_gui, logger):
     BOOST_THRESHOLD = 20000
     BRAKE_THRESHOLD = 6000
 
-    def process_boost_brake(t1x, state):
+    def process_boost_brake(t1_ud, state):
 
         state.boost_active = False
         state.brake_active = False
 
-        if t1x >= BOOST_THRESHOLD:
+        if t1_ud >= BOOST_THRESHOLD:
             state.boost_active = True
 
-        elif t1x <= BRAKE_THRESHOLD:
+        elif t1_ud <= BRAKE_THRESHOLD:
             state.brake_active = True
 
     STICK_CENTER = 13000
     STICK_DEADBAND = 500
     AXIS_RATIO = 1.5
 
-    def normalize_stick(x, y):
+    def normalize_stick(ud, lr):
 
-        dx = abs(x - STICK_CENTER)
-        dy = abs(y - STICK_CENTER)
+        d_ud = abs(ud - STICK_CENTER)
+        d_lr = abs(lr - STICK_CENTER)
 
         #
         # Apply deadband
         #
 
-        if dx <= STICK_DEADBAND:
-            x = STICK_CENTER
-            dx = 0
+        if d_ud <= STICK_DEADBAND:
+            ud = STICK_CENTER
+            d_ud = 0
 
-        if dy <= STICK_DEADBAND:
-            y = STICK_CENTER
-            dy = 0
+        if d_lr <= STICK_DEADBAND:
+            lr = STICK_CENTER
+            d_lr = 0
 
         #
         # Axis dominance
         #
 
-        if dx > (dy * AXIS_RATIO):
+        if d_ud > (d_lr * AXIS_RATIO):
             #
-            # X wins
+            # up/down wins
             #
-            y = STICK_CENTER
+            lr = STICK_CENTER
 
-        elif dy > (dx * AXIS_RATIO):
+        elif d_lr > (d_ud * AXIS_RATIO):
             #
-            # Y wins
+            # left/right wins
             #
-            x = STICK_CENTER
+            ud = STICK_CENTER
 
         else:
             #
             # Diagonal / ambiguous
             #
-            x = STICK_CENTER
-            y = STICK_CENTER
+            ud = STICK_CENTER
+            lr = STICK_CENTER
 
-        return x, y
+        return ud, lr
 
     #
     # Wire callbacks
@@ -482,8 +482,8 @@ def stevocab_thread(engine_gui, logger):
         daemon=True
     ).start()
 
-    last_t1x, last_t1y = normalize_stick(thumb1_x.value, thumb1_y.value)
-    last_t2x, last_t2y = normalize_stick(thumb2_x.value, thumb2_y.value)
+    last_t1_ud, last_t1_lr = normalize_stick(thumb1_updown.value, thumb1_leftright.value)
+    last_t2_ud, last_t2_lr = normalize_stick(thumb2_updown.value, thumb2_leftright.value)
 
     #
     # Thumbstick polling loop
@@ -494,13 +494,18 @@ def stevocab_thread(engine_gui, logger):
 
         state = current_engine_state(engine_gui)
         if state != None:
-            t1x, t1y = normalize_stick(thumb1_x.value, thumb1_y.value)
-            t2x, t2y = normalize_stick(thumb2_x.value, thumb2_y.value)
 
-            process_quilling(t2x, state)
-            process_bell(t2x, state)
-            process_coupler(t2y, state)
-            process_boost_brake(t1x, state)
+            #
+            # ud == up/down == thumb stick up/down axis
+            # lr == left_right == thumb stick left/right axis
+            #
+            t1_ud, t1_lr = normalize_stick(thumb1_updown.value, thumb1_leftright.value)
+            t2_ud, t2_lr = normalize_stick(thumb2_updown.value, thumb2_leftright.value)
+
+            process_quilling(t2_ud, state)
+            process_bell(t2_ud, state)
+            process_coupler(t2_lr, state)
+            process_boost_brake(t1_ud, state)
 
             now = monotonic()
 
@@ -516,11 +521,11 @@ def stevocab_thread(engine_gui, logger):
                 CommandReq(TMCC2EngineCommandEnum.BRAKE_SPEED, state.tmcc_id).send()
                 state.last_brake_send = now
 
-            last_t1x = t1x
-            last_t1y = t1y
+            last_t1_ud = t1_ud
+            last_t1_lr = t1_lr
 
-            last_t2x = t2x
-            last_t2y = t2y
+            last_t2_ud = t2_ud
+            last_t2_lr = t2_lr
 
         sleep(0.05)
 
