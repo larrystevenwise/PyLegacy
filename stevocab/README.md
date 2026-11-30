@@ -14,7 +14,7 @@ Current hardware includes:
 - ADS1115 analog-to-digital converter
 - Waveshare 4.3" capacitive touch screen
 - Raspberry Pi 4 with 2GB memory running PyTrain
-- Powerd by an external USBC 10KmAh 5V3A Anker Power Bank
+- Powered by an external USBC 10KmAh 5V3A Anker Power Bank
 
 StevoCab operates alongside the PyTrain EngineGui and always controls whichever locomotive is currently selected in the GUI.
 
