@@ -449,7 +449,161 @@ Conclusion:
     not assume full compatibility with
     the current V1 packaging.
 ---
+# Candidate V2 Hardware
 
+## Current Packaging Study Components
+
+The following dimensions are based on currently identified candidate components and are being used for packaging studies.
+
+All dimensions are:
+
+```text
+Length x Width x Height (mm)
+```
+
+### Battery
+
+```text
+112 x 60 x 12 mm
+```
+
+Description:
+
+```text
+3.7V LiPo
+10000mAh
+```
+
+---
+
+### Display
+
+```text
+106 x 68 x 7 mm
+```
+
+Description:
+
+```text
+Current StevoCab V1 display
+```
+
+---
+
+### UPS / Battery Management Board
+
+```text
+65 x 13 x 6 mm
+```
+
+Description:
+
+```text
+NDUP1APA UPS / Charger / Boost Converter
+```
+
+Capabilities:
+
+- LiPo charging
+- Battery operation
+- 5V output
+- UPS support
+
+---
+
+### SBC
+
+```text
+60 x 30 x 12 mm
+```
+
+Description:
+
+```text
+Placeholder dimensions representing
+Orange Pi Zero 3 class SBC
+```
+
+---
+
+# Current StevoCab V1 Mechanical Reference
+
+## Internal Enclosure Volume
+
+```text
+180 x 80 x 31 mm
+```
+
+### Control Chassis
+
+```text
+65.9 x 80 x 31.5 mm
+```
+
+Current V1 Control Chassis occupies approximately:
+
+```text
+66 mm
+```
+
+of enclosure length.
+
+Remaining space available for electronics is approximately:
+
+```text
+114 mm
+```
+
+of length.
+
+---
+
+# Packaging Study Results
+
+## Simple Three-Layer Stack
+
+Layers:
+
+```text
+Top:
+    Display
+
+Middle:
+    SBC + UPS
+
+Bottom:
+    Battery
+```
+
+Bounding box:
+
+```text
+113 x 68 x 31 mm
+```
+
+### Observations
+
+Pros:
+
+- Nearly fits inside existing V1 enclosure.
+- Demonstrates that battery-powered operation is feasible.
+
+Cons:
+
+- Consumes essentially all available interior height.
+- Leaves little or no allowance for:
+    - wiring
+    - standoffs
+    - mounting bosses
+    - cooling clearance
+    - manufacturing tolerances
+
+### Current Conclusion
+
+Battery-powered StevoCab V2 appears mechanically feasible.
+
+The primary challenge is packaging efficiency rather than total component volume.
+---
 # V2 Success Criteria
 
 A successful V2 should:
