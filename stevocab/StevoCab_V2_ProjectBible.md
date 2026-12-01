@@ -1,0 +1,452 @@
+# StevoCab V2 Project Bible
+
+## Status
+
+Concept only.
+
+No hardware purchases are currently planned due to a spending freeze.
+
+Current project focus remains:
+
+- Running trains
+- Refining StevoCab V1
+- Improving PyTrain integration
+- Gathering operational experience
+- Discussions with Dave regarding future integration
+
+StevoCab V2 remains a future concept project.
+
+---
+
+# Mission
+
+StevoCab V2 should become a self-contained battery-powered handheld controller for PyTrain and Lionel Legacy locomotives.
+
+Primary goals:
+
+- Internal battery power
+- Portable operation
+- Reduced size and weight
+- Retain successful V1 controls
+- Simplified user experience
+
+---
+
+# Lessons Learned From V1
+
+## Control Layout Works
+
+Current controls have proven useful during operation.
+
+Retain:
+
+- EC11 throttle encoder
+- Direction button
+- HALT button
+- Two thumbsticks
+- Two thumbstick pushbuttons
+
+Current assumption:
+
+The V1 control layout carries forward largely unchanged.
+
+---
+
+## Dedicated Buttons Matter
+
+Early concern:
+
+- HALT button might be unnecessary
+- PWR button might be unnecessary
+
+Actual experience suggests both buttons are valuable.
+
+Current assumption:
+
+Keep both.
+
+Do not sacrifice controls for packaging unless absolutely necessary.
+
+---
+
+## Software Is Proven
+
+StevoCab V1 has demonstrated:
+
+- GPIO support
+- ADS1115 integration
+- Thumbstick controls
+- PyTrain integration
+- Multi-engine operation
+
+Current conclusion:
+
+V2 is primarily a packaging problem, not a software problem.
+
+---
+
+# SBC Requirements
+
+## Required
+
+- WiFi
+- Linux
+- Python
+- GPIO
+- I²C
+- Tkinter
+- PyTrain
+- 2GB RAM minimum
+
+## Desired
+
+- Low power
+- Small size
+- Low profile
+
+## Not Required
+
+- Ethernet
+- High performance graphics
+- Heavy compute capability
+- 4K video
+
+---
+
+# Memory Requirements
+
+Observed on StevoCab V1:
+
+```text
+PyTrain RSS ~= 900MB
+```
+
+Current conclusion:
+
+```text
+Minimum:
+    2GB RAM
+
+Preferred:
+    4GB RAM
+```
+
+---
+
+# SBC Candidates
+
+Current shortlist:
+
+- Orange Pi Zero 3
+- Radxa Zero 3
+- CM4 Lite
+
+Current favorite:
+
+```text
+Orange Pi Zero 3
+```
+
+Reasons:
+
+- Small
+- Low power
+- Available with 2GB/4GB RAM
+- Good GPIO support
+- Cost effective
+
+---
+
+# Thermal Design
+
+Current assumption:
+
+```text
+Passive Cooling Only
+```
+
+Preferred:
+
+- Existing StevoCab ventilation slots
+- Small heatsink if needed
+
+Avoid:
+
+- Fans
+- Fan wiring
+- Fan noise
+- Additional thickness
+
+V2 should assume passive cooling until testing proves otherwise.
+
+---
+
+# Battery Strategy
+
+## Goal
+
+Internal rechargeable battery.
+
+Preferred operating model:
+
+```text
+Power Off
+    ↓
+Charge
+
+Power On
+    ↓
+Operate From Battery
+
+Power Off
+    ↓
+Recharge
+```
+
+---
+
+## Candidate Battery
+
+Current example:
+
+```text
+3.7V LiPo
+10000mAh
+
+112 x 65 x 8.8mm
+```
+
+Advantages:
+
+- Thin
+- Good runtime potential
+- Fits inside current enclosure width
+
+Current thinking:
+
+Battery thickness is no longer the primary packaging challenge.
+
+---
+
+# UPS / Power System
+
+## Important Realization
+
+StevoCab may not require a true UPS.
+
+Requirements:
+
+- Charge battery
+- Protect battery
+- Generate stable 5V output
+
+UPS functionality is considered a bonus.
+
+---
+
+## Candidate Power Board
+
+Current interesting candidate:
+
+```text
+NDUP1APA
+
+60 x 18 x 6mm
+```
+
+Provides:
+
+- Battery charging
+- Boost conversion
+- UPS support
+
+Advantages:
+
+- Extremely compact
+- Very low profile
+- Inexpensive
+- Appears suitable for handheld packaging
+
+Open questions:
+
+- Real-world current capability
+- Charging while operating
+- Reliability
+- Actual switchover behavior
+
+---
+
+## Custom UPS Board
+
+Current answer:
+
+```text
+No
+```
+
+Reasons:
+
+- Unnecessary complexity
+- Requires hardware design effort
+- Solves a problem not yet proven to exist
+
+Future possibility:
+
+```text
+Maybe
+```
+
+but only after V2 architecture is better understood.
+
+---
+
+# Mechanical Design
+
+## Primary Constraint
+
+Maximum desirable thickness:
+
+```text
+~31mm
+```
+
+Current StevoCab internal width:
+
+```text
+~80mm
+```
+
+---
+
+## Packaging Rule
+
+Prefer:
+
+```text
+Longer
+```
+
+over:
+
+```text
+Thicker
+```
+
+A slightly longer controller is acceptable.
+
+A substantially thicker controller is not.
+
+---
+
+## Current Thinking
+
+Avoid vertical stacking:
+
+```text
+Display
+SBC
+UPS
+Battery
+```
+
+Current preferred concept:
+
+```text
+Display
+
+Battery | SBC | UPS
+
+Control Chassis
+```
+
+or similar side-by-side layouts.
+
+Design goal:
+
+Components should occupy horizontal space whenever practical.
+
+---
+
+# Control Chassis
+
+The V1 Control Chassis is considered successful.
+
+Current assumption:
+
+```text
+Carry forward unchanged.
+```
+
+Future changes should be driven by operating experience rather than speculation.
+
+---
+
+# Software Direction
+
+Current state:
+
+StevoCab maintains a local per-engine state database.
+
+Future goal:
+
+Tighter PyTrain integration.
+
+Areas of interest:
+
+- Actual engine speed
+- Bell state
+- Momentum state
+- Engine selection notifications
+- Additional engine metadata
+
+Discussion with Dave is ongoing.
+
+---
+
+# Momentum
+
+Potential future feature.
+
+Current status:
+
+```text
+Not implemented.
+```
+
+Action item:
+
+Understand PyTrain's momentum implementation before designing a StevoCab version.
+
+Avoid creating a parallel momentum system unless necessary.
+
+---
+
+# V2 Success Criteria
+
+A successful V2 should:
+
+- Operate wirelessly
+- Run for several hours on battery
+- Remain under ~31mm thick
+- Retain current hardware controls
+- Feel more like a train controller than a Raspberry Pi project
+
+---
+
+# Current V2 Vision
+
+```text
+Orange Pi Zero 3
+       +
+Flat LiPo Battery
+       +
+Small Power Management Board
+       +
+Existing Control Chassis
+       +
+Passive Cooling
+```
+
+Battery-powered operation appears technically feasible.
+
+The primary remaining challenge is mechanical packaging rather than software development.
