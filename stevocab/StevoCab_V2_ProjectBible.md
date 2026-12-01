@@ -525,39 +525,33 @@ Orange Pi Zero 3 class SBC
 ```
 
 ---
+## V1 Mechanical Reference
 
-# Current StevoCab V1 Mechanical Reference
+Current V1 enclosure dimensions:
 
-## Internal Enclosure Volume
+Internal volume:
 
-```text
-180 x 80 x 31 mm
-```
+    180 x 80 x 31 mm
 
-### Control Chassis
+Control chassis:
 
-```text
-65.9 x 80 x 31.5 mm
-```
+    65.9 x 80 x 31.5 mm
 
-Current V1 Control Chassis occupies approximately:
+Notable design features:
 
-```text
-66 mm
-```
+- Large centered display opening
+- Dedicated control area
+- Passive ventilation slots
+- Two-piece enclosure design
+- Separate Control Chassis™
 
-of enclosure length.
+Current V2 designs assume the overall V1
+ergonomics remain largely unchanged.
 
-Remaining space available for electronics is approximately:
-
-```text
-114 mm
-```
-
-of length.
-
+The V1 enclosure has proven comfortable
+during actual train operation and serves
+as the baseline for future development.
 ---
-
 # Packaging Study Results
 
 ## Simple Three-Layer Stack
