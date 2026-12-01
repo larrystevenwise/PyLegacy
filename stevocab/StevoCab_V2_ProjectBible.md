@@ -420,6 +420,35 @@ Understand PyTrain's momentum implementation before designing a StevoCab version
 Avoid creating a parallel momentum system unless necessary.
 
 ---
+## Packaging Study #4
+
+Current V1 Internal Volume:
+
+    180 x 80 x 31 mm
+
+Current Control Chassis:
+
+    65.9 x 80 x 31.5 mm
+
+Remaining available electronics length:
+
+    ~114 mm
+
+Candidate V2 Electronics Package:
+
+    ~113 mm length
+
+Conclusion:
+
+    V2 electronics nearly consume all
+    remaining internal space in the V1
+    enclosure.
+
+    A V2 enclosure will likely require
+    modest dimensional growth and should
+    not assume full compatibility with
+    the current V1 packaging.
+---
 
 # V2 Success Criteria
 
