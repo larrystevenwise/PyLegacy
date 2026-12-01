@@ -604,6 +604,37 @@ Battery-powered StevoCab V2 appears mechanically feasible.
 
 The primary challenge is packaging efficiency rather than total component volume.
 ---
+### Packaging Study #5
+
+Current preferred arrangement:
+
+Upper Electronics Section
+
+    Display
+        over
+    Battery
+
+Lower Electronics Section
+
+    SBC
+        over
+    UPS
+
+The SBC/UPS assembly is positioned between the
+display/battery assembly and the control chassis.
+
+Approximate bounding dimensions:
+
+    140 x 68 x 31 mm
+
+This arrangement:
+
+- Provides airflow between assemblies
+- Avoids a full-height electronics stack
+- Preserves the existing control chassis concept
+- Appears mechanically feasible with currently
+  selected candidate components
+---
 # V2 Success Criteria
 
 A successful V2 should:
@@ -624,6 +655,8 @@ Orange Pi Zero 3
 Flat LiPo Battery
        +
 Small Power Management Board
+       +
+Waveshare 4.3" capacitive touch hdmi display
        +
 Existing Control Chassis
        +
