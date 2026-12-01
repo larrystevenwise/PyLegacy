@@ -635,6 +635,48 @@ This arrangement:
 - Appears mechanically feasible with currently
   selected candidate components
 ---
+# Mechanical Architecture
+
+## Control Chassis™
+
+Carries:
+
+- Thumbsticks
+- Encoder
+- Buttons
+- ADS1115
+
+Purpose:
+
+Provide a self-contained operator control module.
+
+Current status:
+
+Successfully implemented in StevoCab V1.
+
+---
+
+## Electronics Chassis™ (Proposed)
+
+Carries:
+
+- SBC
+- UPS / Power Board
+- Battery
+- Display Mounting Features
+
+Purpose:
+
+Provide a self-contained electronics module that can be installed into the enclosure independently of the control chassis.
+
+Benefits:
+
+- Cleaner assembly
+- Easier maintenance
+- Future SBC changes isolated
+- Future battery changes isolated
+- Better packaging flexibility
+---
 # V2 Success Criteria
 
 A successful V2 should:
