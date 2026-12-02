@@ -551,6 +551,7 @@ ergonomics remain largely unchanged.
 The V1 enclosure has proven comfortable
 during actual train operation and serves
 as the baseline for future development.
+
 ---
 # Packaging Study Results
 
@@ -597,7 +598,9 @@ Cons:
 Battery-powered StevoCab V2 appears mechanically feasible.
 
 The primary challenge is packaging efficiency rather than total component volume.
+
 ---
+
 ### Packaging Study #5
 
 Current preferred arrangement:
@@ -734,7 +737,7 @@ Goal:
         ↓
     StevoCab Interface
 
-without exposing the underlying desktop environment.
+- without exposing the underlying desktop environment.
 ---
 ### Wiring Lessons Learned
 
