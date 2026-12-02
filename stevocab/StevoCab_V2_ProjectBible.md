@@ -808,6 +808,27 @@ Conclusion:
     hardware selections.
     
 ---
+## Packaging Observation
+
+A preliminary Tinkercad study indicates the
+existing StevoCab1 Control Chassis™ can be
+translated approximately 10 mm downward in
+the Z axis while maintaining apparent control
+clearance.
+
+This suggests the current Control Chassis™
+height may be larger than strictly necessary.
+
+Future investigation:
+
+- Determine minimum practical thumbstick depth.
+- Determine minimum encoder depth.
+- Determine minimum button depth.
+- Design a dedicated StevoCab V2 Control Chassis™
+  optimized for reduced enclosure thickness.
+  
+---
+
 # V2 Success Criteria
 
 A successful V2 should:
