@@ -773,8 +773,41 @@ Reason:
 A centered display allows symmetric faceplate design and permits mounting screws on both sides of the display opening.
 
 The current StevoCab V1 display offset reduces available structure on one side of the faceplate and prevents use of a symmetric mounting arrangement.
----
 
+---
+## Packaging Study #6
+
+Current optimized arrangement:
+
+Battery
+Display
+SBC
+UPS
+
+with minimized vertical spacing and
+improved component placement.
+
+Bounding volume:
+
+    146 x 68 x 22 mm
+
+Estimated assembled enclosure thickness:
+
+    ~27 mm external
+
+Compared to Packaging Study #5:
+
+    +6 mm length
+    -9 mm height
+
+Conclusion:
+
+    Significant thickness reduction is
+    achievable through component placement
+    optimization without changing major
+    hardware selections.
+    
+---
 # V2 Success Criteria
 
 A successful V2 should:
