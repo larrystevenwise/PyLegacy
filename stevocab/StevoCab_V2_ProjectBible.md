@@ -828,6 +828,29 @@ Future investigation:
   optimized for reduced enclosure thickness.
   
 ---
+# Architectural Principle
+
+StevoCab should remain a hardware control surface.
+
+Whenever practical, locomotive behavior should be delegated to PyTrain.
+
+Examples:
+
+- Momentum
+- Engine Labor
+- Diesel RPM
+- Sound synchronization
+- Engine state tracking
+
+Avoid duplicating PyTrain functionality inside StevoCab unless no suitable PyTrain interface exists.
+
+Goal:
+
+    StevoCab provides operator intent.
+
+    PyTrain provides locomotive behavior.
+
+---
 
 # V2 Success Criteria
 
