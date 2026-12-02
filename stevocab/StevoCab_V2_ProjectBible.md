@@ -750,7 +750,31 @@ For V2:
 - Silicone insulated wire is preferred over PVC hookup wire.
 - Connector count should be minimized.
 - Internal wiring volume should be treated as a packaging constraint.
+
 ---
+## Display Requirements
+
+### Functional Requirements
+
+- HDMI interface
+- Capacitive touch
+- Linux compatible
+- 4.0" to 4.3"
+
+### Mechanical Requirements
+
+Preferred:
+
+- Active viewing area centered left/right within the display glass.
+- Symmetric glass margins where possible.
+
+Reason:
+
+A centered display allows symmetric faceplate design and permits mounting screws on both sides of the display opening.
+
+The current StevoCab V1 display offset reduces available structure on one side of the faceplate and prevents use of a symmetric mounting arrangement.
+---
+
 # V2 Success Criteria
 
 A successful V2 should:
