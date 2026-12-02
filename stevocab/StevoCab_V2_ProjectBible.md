@@ -736,6 +736,18 @@ Goal:
 
 without exposing the underlying desktop environment.
 ---
+### Wiring Lessons Learned
+
+The V1 wiring harness contributes significantly
+to enclosure crowding.
+
+For V2:
+
+- Direct soldered wiring is preferred for fixed connections.
+- Silicone insulated wire is preferred over PVC hookup wire.
+- Connector count should be minimized.
+- Internal wiring volume should be treated as a packaging constraint.
+---
 # V2 Success Criteria
 
 A successful V2 should:
