@@ -671,6 +671,71 @@ Benefits:
 - Future battery changes isolated
 - Better packaging flexibility
 ---
+# Display Requirements
+
+Current Display
+
+    Waveshare 4.3"
+    HDMI
+    Capacitive Touch
+
+Advantages:
+
+    Proven
+    Supported
+    Reliable
+
+Disadvantages:
+
+    Active display area is not centered
+    within the outer glass dimensions.
+
+Future Display Preference:
+
+    4.3" HDMI
+    Capacitive Touch
+    Active display area centered
+    within display boundaries
+---
+# Future Display Improvements
+
+Current Waveshare display works well
+for StevoCab.
+
+Remaining concern:
+
+    Active viewing area is offset within
+    the outer glass dimensions.
+
+Preferred future display:
+
+    4.3"
+    HDMI
+    Capacitive touch
+    Linux-compatible
+    Centered active viewing area
+---
+# Startup Experience
+
+Current V1 startup displays the Linux desktop and
+PyTrain initialization process.
+
+Future V2 investigation:
+
+- Faster boot path
+- Auto-login
+- Kiosk mode
+- Appliance-style startup
+- Direct launch into PyTrain
+
+Goal:
+
+    Power On
+        ↓
+    StevoCab Interface
+
+without exposing the underlying desktop environment.
+---
 # V2 Success Criteria
 
 A successful V2 should:
