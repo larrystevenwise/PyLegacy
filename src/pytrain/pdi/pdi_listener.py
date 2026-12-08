@@ -6,7 +6,6 @@
 #  SPDX-FileCopyrightText: 2024-2026 Dave Swindell <pytraininfo.gmail.com>
 #  SPDX-License-Identifier: LGPL-3.0-only
 #
-#
 
 from __future__ import annotations
 
@@ -367,6 +366,8 @@ class PdiDispatcher(Thread, Generic[Topic, Message]):
         if isinstance(cmd, D4Req) and cmd.action == D4Action.CLEAR:
             from ..db.component_state_store import ComponentStateStore
 
+            if cmd.scope == CommandScope.TRAIN:
+                ComponentStateStore.confirm_train_record_deleted(record_no=cmd.record_no)
             self._dispatch_delete(cmd, ComponentStateStore.by_record_no(cmd.record_no, cmd.scope))
             return
         if isinstance(cmd, D4Req) and cmd.action in {D4Action.QUERY, D4Action.UPDATE} and not cmd.is_comp_data_record:
@@ -386,6 +387,8 @@ class PdiDispatcher(Thread, Generic[Topic, Message]):
             if not cmd.is_active:
                 from ..db.component_state_store import ComponentStateStore
 
+                if cmd.scope == CommandScope.TRAIN:
+                    ComponentStateStore.confirm_train_record_deleted(address=cmd.tmcc_id)
                 self._dispatch_delete(cmd, ComponentStateStore.get_state(cmd.scope, cmd.tmcc_id, create=False))
                 return
 
@@ -396,7 +399,13 @@ class PdiDispatcher(Thread, Generic[Topic, Message]):
 
         has_address = 1 <= cmd.tmcc_id <= 9999 or (cmd.scope == CommandScope.BASE and cmd.tmcc_id == 0)
         self._publish_request_topics(cmd, has_address)
-        if self.is_server and (has_address or is_ble_rx):
+        # A client walking the 4D database needs count/head/end replies too.
+        # These carry record numbers rather than a component TMCC ID.
+        discovery_reply = isinstance(cmd, D4Req) and (
+            (cmd.action == D4Action.COUNT and cmd.count is not None)
+            or (cmd.action in {D4Action.FIRST_REC, D4Action.NEXT_REC} and cmd.next_record_no is not None)
+        )
+        if self.is_server and (has_address or is_ble_rx or discovery_reply):
             self.update_client_state(cmd)
 
     def _dispatch_delete(self, cmd: PdiReq, state: ComponentState | None) -> None:
@@ -413,6 +422,11 @@ class PdiDispatcher(Thread, Generic[Topic, Message]):
             self.publish((cmd.command, action) if action else cmd.command, cmd)
             return
         if isinstance(cmd, BaseReq) and cmd.tmcc_id == 100:
+            # Database list headers are not ordinary components. Deliver memory
+            # replies only to explicit sentinel readers, never to scope-wide state
+            # subscribers that would otherwise create an object with address 100.
+            if cmd.pdi_command == PdiCommand.BASE_MEMORY and cmd.is_comp_data_record:
+                self.publish((cmd.scope, cmd.tmcc_id), cmd)
             return
 
         action = cmd.action

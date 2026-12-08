@@ -52,9 +52,11 @@ from ..pdi.base_req import BaseReq
 from ..pdi.constants import PDI_SOP, Asc2Action, D4Action, PdiCommand
 from ..pdi.d4_req import D4Req
 from ..pdi.pdi_listener import PdiListener
-from ..pdi.pdi_req import AllReq, PdiReq
+from ..pdi.pdi_req import AllReq, PdiReq, TmccReq
 from ..pdi.pdi_state_store import PdiStateStore
 from ..protocol.command_def import CommandDefEnum
+from ..protocol.multibyte.pytrain_command_req import PyTrainCommandReq
+from ..protocol.multibyte.multibyte_constants import PyTrainCommandEnum
 from ..protocol.command_req import CommandReq
 from ..protocol.constants import (
     BROADCAST_TOPIC,
@@ -71,6 +73,7 @@ from ..protocol.constants import (
     Mixins,
 )
 from ..protocol.tmcc1.tmcc1_constants import TMCC1SyncCommandEnum
+from ..protocol.tmcc2.tmcc2_constants import TMCC2EngineCommandEnum
 from ..utils.update_policy import self_update_disabled
 from ..utils.argument_parser import PyTrainArgumentParser, StripPrefixesHelpFormatter
 from ..utils.dual_logging import set_log_level
@@ -88,6 +91,7 @@ from .engine import EngineCli
 from .halt import HaltCli
 from .lighting import LightingCli
 from .reindex import ReindexCli
+from .validate import ValidateCli
 from .route import RouteCli
 from .sounds import SoundEffectsCli
 from .switch import SwitchCli
@@ -105,6 +109,7 @@ ADMIN_COMMAND_TO_ACTION_MAP: dict[str, CommandDefEnum] = {
     "reboot": TMCC1SyncCommandEnum.REBOOT,
     "restart": TMCC1SyncCommandEnum.RESTART,
     "resync": TMCC1SyncCommandEnum.RESYNC,
+    "resync_repair": PyTrainCommandEnum.RESYNC,
     "shutdown": TMCC1SyncCommandEnum.SHUTDOWN,
     "update": TMCC1SyncCommandEnum.UPDATE,
     "upgrade": TMCC1SyncCommandEnum.UPGRADE,
@@ -221,6 +226,11 @@ class PyTrain:
         self._tmcc_buffer = CommBuffer.build(
             baudrate=self._baudrate, port=self._port, server=self._server, ser2=self._ser2 is True
         )
+
+        # Resolve the effective role before enabling startup database repairs.
+        self._repair = args.repair and self.is_server
+        if args.repair and self.is_client:
+            log.warning("-repair is only supported on servers; ignoring it on this client")
 
         listeners = []
         self._pdi_buffer = None
@@ -631,6 +641,9 @@ class PyTrain:
         )
         misc_opts.add_argument("-force_sync", action="store_true", help=argparse.SUPPRESS)
         misc_opts.add_argument("-no_cache_sync", action="store_true", help="Disable cache file synchronization")
+        misc_opts.add_argument(
+            "-repair", action="store_true", help="Repair unset train assignments at startup (server only)"
+        )
         misc_opts.add_argument("-no_d4", action="store_true", help="Do not load 4-digit engines and trains")
         misc_opts.add_argument("-no_wait", action="store_true", help="Do not wait for roster download")
         misc_opts.add_argument(
@@ -687,9 +700,15 @@ class PyTrain:
             self._command_processor_available.wait()
 
         if message.command in ACTION_TO_ADMIN_COMMAND_MAP:
+            if isinstance(message, PyTrainCommandReq):
+                self._handle_pytrain_command(message)
+                return
+            if isinstance(message.command, PyTrainCommandEnum):
+                log.warning("Synthetic administrative commands require the variable-command envelope")
+                return
             if message.command == TMCC1SyncCommandEnum.RESYNC:
                 if self.is_server:
-                    Thread(target=self._get_system_state, daemon=True).start()
+                    self._get_system_state()
                 return
             if message.command in (TMCC1SyncCommandEnum.UPDATE, TMCC1SyncCommandEnum.RESTART):
                 from ..utils.flatpak_updates import (
@@ -874,7 +893,8 @@ class PyTrain:
         state = self._state_store.get_state(CommandScope.SYNC, 99, False)
         return state.is_synchronized() if state else False
 
-    def _on_engine_discovery(self, tmcc_id: int) -> None:
+    @staticmethod
+    def _on_engine_discovery(tmcc_id: int) -> None:
         """Record an unknown engine trigger until Base 3 retrieval is implemented."""
         log.info("Engine %s requires Base 3 discovery", tmcc_id)
 
@@ -939,6 +959,17 @@ class PyTrain:
 
     # noinspection PyUnreachableCode
     def do_admin_cmd(self, command: CommandDefEnum, args: List[str] | None = None):
+        if isinstance(command, PyTrainCommandEnum):
+            if args not in (None, [], ["server"]):
+                raise ValueError("Synthetic administrative commands can only target the server")
+            request = PyTrainCommandReq.create(command)
+            remote = args == ["server"] or not request.can_execute(is_server=self.is_server)
+            if remote and self.is_client:
+                self._tmcc_buffer.update_state(request)
+                log.info("Requested server administrative command: %s", ACTION_TO_ADMIN_COMMAND_MAP[command])
+            else:
+                self._handle_pytrain_command(request)
+            return
         cmd = CommandReq(command)
         # special case to see if we want to operate on a different client node
         if self._server_ips and args and args[0] not in self._server_ips and args[0] != "me":
@@ -1028,6 +1059,38 @@ class PyTrain:
         byte_str, cmd = self.decode_command(param)
         if cmd:
             cmd.send()
+
+    def _validate_cli_target(self, request: CommandReq | PdiReq | None) -> None:
+        """Require a confirmed database record before CLI control of a 4D target.
+
+        Two-digit commands, known pseudo train aliases, and engine address
+        programming remain allowed. Parsing, discovery, and the raw send verb
+        do not call this guard.
+        """
+        if isinstance(request, TmccReq) and request.pdi_command in {PdiCommand.TMCC_TX, PdiCommand.TMCC4_TX}:
+            request = request.tmcc_command
+        if not isinstance(request, CommandReq) or request.scope not in {CommandScope.ENGINE, CommandScope.TRAIN}:
+            return
+        if not request.uses_d4_address:
+            return
+        if request.scope == CommandScope.ENGINE and request.command == TMCC2EngineCommandEnum.SET_ADDRESS:
+            return
+        self._validate_cli_address(request.scope, request.address)
+
+    def _validate_cli_address(self, scope: CommandScope, address: int) -> None:
+        """Reject absent, stale, or placeholder records without creating state."""
+        state = self._state_store.get_state(scope, address, False)
+        if (
+            not isinstance(state, EngineState)
+            or state.address != address
+            or state.is_deleted
+            or not state.is_comp_data_record
+            or state.is_comp_data_empty
+            or not state.is_d4
+            or state.record_no is None
+            or not 0 <= state.record_no < 0xFFFF
+        ):
+            raise ValueError(f"{scope.label} TMCC ID {address} not found")
 
     def reboot(self, reboot: bool = True) -> None:
         if reboot:
@@ -1479,8 +1542,8 @@ class PyTrain:
                         # see a committed QUIT. Remaining nodes keep running for clients.
                         self._claim_admin_exit(self._admin_enum("quit"), source="local")
                         raise KeyboardInterrupt()
-                    elif parse_only is False and args.command == "resync" and self.is_server:
-                        self._get_system_state()
+                    elif parse_only is False and args.command == "resync":
+                        self._handle_resync(ui_parts[1:])
                         return None
                     elif parse_only is False and args.command in ADMIN_COMMAND_TO_ACTION_MAP:
                         self.do_admin_cmd(self._admin_enum(args.command), ui_parts[1:])
@@ -1558,8 +1621,6 @@ class PyTrain:
                         tmcc_id = int(ui_parts[1])
                         cmd_scope = CommandScope.ENGINE if is_engine_cmd else CommandScope.TRAIN
                         state = self._state_store.get_state(cmd_scope, tmcc_id, False)
-                        if state is None and 100 <= tmcc_id <= 9999:
-                            log.info(ValueError(f"{cmd_scope.label} TMCC ID {tmcc_id} not found"))
                         if state.is_tmcc if isinstance(state, EngineState) else True:
                             has_tmcc_arg = has_legacy_arg = False
                             for token in ui_parts[2:]:
@@ -1573,54 +1634,120 @@ class PyTrain:
                             if not has_tmcc_arg and not has_legacy_arg and tmcc_id <= 99:
                                 ui_parts.insert(2, "-tmcc")
 
+                        if (
+                            not parse_only
+                            and 100 <= tmcc_id <= 9999
+                            and not (
+                                cmd_scope == CommandScope.TRAIN and ComponentStateStore.is_pseudo_train_id(tmcc_id)
+                            )
+                        ):
+                            # Reject unknown 4D targets before speed-sequence construction.
+                            parsed = ui_parser.parse_args(ui_parts[1:])
+                            option = getattr(parsed, "option", None)
+                            programming = cmd_scope == CommandScope.ENGINE and option == "SET_ADDRESS"
+                            if not programming and option != "CLEAR":
+                                self._validate_cli_address(cmd_scope, tmcc_id)
+
                     # parse command line with the appropriate parser
                     cli_cmd = args.command(ui_parser, ui_parts[1:], False)
                     if cli_cmd.command is None:
                         raise ArgumentError(None, f"'{ui}' is not a valid command")
                     if parse_only is True and isinstance(ui_parser, PyTrainArgumentParser):
                         return cli_cmd.command.command_req
+                    self._validate_cli_target(cli_cmd.command.command_req)
                     if log.isEnabledFor(logging.DEBUG):
                         log.debug(f"Sending {cli_cmd.command.command_req}")
                     cli_cmd.send()
                 except (ArgumentError, NotImplementedError, ValueError) as e:
+                    message = e.message if hasattr(e, "message") else str(e)
                     if parse_only:
-                        return e.message
-                    log.warning(e)
+                        return message
+                    log.warning(message)
                 finally:
                     if ui_parser and parse_only is True:
                         ui_parser.reset_exit_on_error()
         return None
 
-    def _get_system_state(self, is_startup: bool = False):
+    def _handle_pytrain_command(self, request: PyTrainCommandReq) -> None:
+        """Interpret administrative payloads locally, enforcing each command's policy."""
+        if not request.can_execute(is_server=self.is_server):
+            log.warning("%s requires server execution", request.command.name)
+            return
+        if request.command is PyTrainCommandEnum.RESYNC:
+            repair = bool(request.data_bytes[0] & 1)
+            self._get_system_state(repair=repair)
+        else:
+            log.warning("Unsupported PyTrain administrative command: %s", request.command)
+
+    def _handle_resync(self, arguments: list[str]) -> None:
+        """Parse a per-request repair option without treating it as a node address."""
+        parser = PyTrainArgumentParser(prog="resync", description="Reload server state from the Lionel Base")
+        parser.add_argument("-repair", action="store_true", help="Repair unset train assignments during this resync")
+        parser.add_argument(
+            "target", nargs="?", help="Existing admin destination; server explicitly forwards repair resync"
+        )
+        parser.clear_exit_on_error()
+        args = parser.parse_args(arguments)
+        if args.repair:
+            if args.target not in (None, "server"):
+                raise ValueError("resync -repair can only target the server")
+            self.do_admin_cmd(self._admin_enum("resync_repair"), [args.target] if args.target else None)
+        elif self.is_server:
+            self._get_system_state()
+        else:
+            self.do_admin_cmd(TMCC1SyncCommandEnum.RESYNC, arguments)
+
+    def _get_system_state(self, is_startup: bool = False, repair: bool | None = None):
         """
         Send PDI requests to get data on all engines, trains, switches, routes, and accessories
-        from the Lionel Base 3
+        from the Lionel Base 3. Only initial startup waits for synchronization;
+        resync always returns after launching StartupState's background scan.
         """
         assert self._state_store is not None
-        assert self._pdi_buffer is not None
         assert self._dispatcher is not None
+        listener = self._pdi_buffer
+        sender_options = {}
+        if listener is None:
+            if self.is_server:
+                log.warning("Resync requires a Base 3 connection")
+                return
+            listener = PdiListener.get()
+            sender_options["request_sender"] = self._tmcc_buffer
+        enabled = self._repair if repair is None else repair
+        if is_startup and self.is_client:
+            enabled = False  # Startup repairs remain server-only, even with an explicit override.
+        base_address = self._base_addr or self._tmcc_buffer.base3_address
         sync_state = self._state_store.get_state(CommandScope.SYNC, 99)
-        self._startup_state = StartupState(
-            self._pdi_buffer,
-            self._dispatcher,
-            self._pdi_state_store,
-            force_sync=self._force_sync,
-            no_d4=self._no_d4,
-        )
-        if is_startup is False or self._no_wait is False:  # wait for roster download
+        # Serialize the check/start pair across client and local resync requests.
+        # Resync returns immediately, while the StartupState thread owns the scan.
+        with self._admin_state_lock:
+            current = getattr(self, "_startup_state", None)
+            if current is not None and current.is_alive():
+                log.warning("Resync ignored: a roster scan is already in progress")
+                return
+            self._startup_state = StartupState(
+                listener,
+                self._dispatcher,
+                self._pdi_state_store,
+                force_sync=self._force_sync,
+                no_d4=self._no_d4,
+                repair=enabled,
+                **sender_options,
+            )
+        if is_startup and not self._no_wait:  # Only initial startup waits for the roster.
             cycle = 0
             cursor = {0: "|", 1: "/", 2: "-", 3: "\\"}
-            print(f"Loading roster from Lionel Base at {self._base_addr}... {cursor[cycle]}", end="\r")
+            print(f"Loading roster from Lionel Base at {base_address}... {cursor[cycle]}", end="\r")
             if isinstance(sync_state, SyncState):
                 while not sync_state.is_synchronized():
                     cycle += 1
-                    print(f"Loading roster from Lionel Base at {self._base_addr}... {cursor[cycle % 4]}", end="\r")
+                    print(f"Loading roster from Lionel Base at {base_address}... {cursor[cycle % 4]}", end="\r")
                     sleep(0.10)
-                print(f"Loading roster from Lionel Base at {self._base_addr} ...Done")
+                print(f"Loading roster from Lionel Base at {base_address} ...Done")
             else:
                 print("")
         else:
-            log.info(f"Loading roster from Lionel Base at {self._base_addr}...")
+            log.info(f"Loading roster from Lionel Base at {base_address}...")
 
     def _get_engine_info(self, param) -> None:
         try:
@@ -2014,6 +2141,13 @@ class PyTrain:
             help=f"Quit {PROGRAM_NAME} and reboot all nodes",
         )
         group.add_argument(
+            "-validate",
+            action="store_const",
+            const=ValidateCli,
+            dest="command",
+            help="Validate state and Base 3 configuration (read-only)",
+        )
+        group.add_argument(
             "-reindex",
             action="store_const",
             const=ReindexCli,
@@ -2027,12 +2161,13 @@ class PyTrain:
             dest="command",
             help=f"Quit {PROGRAM_NAME} and restart on all nodes",
         )
+        group.add_argument("-resync_repair", action="store_const", const="resync_repair", dest="command", help=SUPPRESS)
         group.add_argument(
             "-resync",
             action="store_const",
             const="resync",
             dest="command",
-            help=f"Reload {PROGRAM_NAME} state from Lionel Base 3",
+            help=f"Reload {PROGRAM_NAME} state from Lionel Base 3 (resync [-repair])",
         )
         group.add_argument("-route", action="store_const", const=RouteCli, dest="command", help="Fire defined routes")
         group.add_argument(
@@ -2076,6 +2211,7 @@ class PyTrain:
             help=f"Elapsed time this instance of {PROGRAM_NAME} has been active,",
         )
         group.add_argument(
+            "-v",
             "-version",
             action="store_const",
             const="version",

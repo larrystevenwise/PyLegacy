@@ -87,7 +87,7 @@ class MultiByteCommandDef(TMCC2CommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(command_bits, d_min=d_min, d_max=d_max, interval=interval, noop=noop)
@@ -202,7 +202,7 @@ class RailSoundsCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -335,7 +335,7 @@ class EffectsTriggersCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -406,7 +406,7 @@ class MaskingControlCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -496,7 +496,7 @@ class EffectsControlCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -600,7 +600,7 @@ class LightingControlCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -749,7 +749,7 @@ class R4LCCommandDef(MultiByteCommandDef):
         command_bits: int,
         d_min: int = 0,
         d_max: int = 0,
-        interval: int = None,
+        interval: int | None = None,
         noop: bool = False,
     ) -> None:
         super().__init__(
@@ -791,8 +791,8 @@ class VariableCommandDef(MultiByteCommandDef):
         self,
         command_bits: int,
         num_data_bytes: int,
-        data_bytes: List[int] = None,
-        code: VolumeCode = None,
+        data_bytes: List[int] | None = None,
+        code: VolumeCode | None = None,
         d_min: int = 0,
         d_max: int = 0,
         is_abstract: bool = False,
@@ -829,7 +829,7 @@ class VariableCommandDef(MultiByteCommandDef):
         return self.bits == TMCC2_SET_VOLUME_DIRECT
 
     @property
-    def volume_code(self) -> VolumeCode:
+    def volume_code(self) -> VolumeCode | None:
         return self._code
 
 
@@ -931,6 +931,7 @@ class TMCC2DcdsCommandEnum(TMCC2VariableEnum):
     GET_STATUS = VariableCommandDef(TMCC2_BLE_GET_STATUS, 5, [0x0, 0x0, 0x0, 0x0, 0x0])
 
 
+# Synthetic 0xF100-0xF1FF identifiers are reserved for ramp coordination.
 TMCC2_RAMP_CLAIM_COMMAND = 0xF100
 TMCC2_RAMP_RELEASE_COMMAND = 0xF101
 
@@ -939,3 +940,40 @@ class TMCC2EngineCommandEnumEx(TMCC2VariableEnum):
     TARGET_SPEED = VariableCommandDef(TMCC2_TARGET_SPEED_COMMAND, 1, d_max=199, noop=True)
     RAMP_CLAIM = VariableCommandDef(TMCC2_RAMP_CLAIM_COMMAND, 16, noop=True)
     RAMP_RELEASE = VariableCommandDef(TMCC2_RAMP_RELEASE_COMMAND, 16, noop=True)
+
+
+# Synthetic 0xFE00-0xFEFF identifiers are reserved for PyTrain administrative commands.
+# These are variable-command IDs, not packet prefix bytes or Lionel commands.
+PYTRAIN_COMMAND_BASE = 0xFE00
+
+
+class PyTrainCommandDef(VariableCommandDef):
+    """Administrative payload metadata and execution policy, independent of wire scope."""
+
+    def __init__(
+        self,
+        command_bits: int,
+        num_data_bytes: int,
+        data_bytes: List[int] | None = None,
+        *,
+        server_only: bool = True,
+        d_min: int = 0,
+        d_max: int = 0,
+    ) -> None:
+        if type(server_only) is not bool:
+            raise ValueError("server_only must be True or False")
+        if not PYTRAIN_COMMAND_BASE <= command_bits <= PYTRAIN_COMMAND_BASE + 255:
+            raise ValueError("PyTrain administrative IDs must be in 0xFE00-0xFEFF")
+        super().__init__(command_bits, num_data_bytes, data_bytes, d_min=d_min, d_max=d_max, noop=True)
+        self._server_only = server_only
+
+    @property
+    def server_only(self) -> bool:
+        """Whether clients must forward this command instead of executing it locally."""
+        return self._server_only
+
+
+class PyTrainCommandEnum(TMCC2VariableEnum):
+    """PyTrain-only requests carried by the state-update transport."""
+
+    RESYNC = PyTrainCommandDef(PYTRAIN_COMMAND_BASE, 1, [1], server_only=False, d_max=1)
