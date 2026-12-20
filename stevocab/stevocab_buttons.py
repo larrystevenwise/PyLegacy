@@ -161,14 +161,31 @@ def stevocab_thread(engine_gui, logger):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
 
         state = current_engine_state(engine_gui)
-        if state == None:
+
+        if state is None or pytrain_state is None:
             return
 
+        # Determine opposite direction
+        if pytrain_state.direction == TMCC2EngineCommandEnum.FORWARD_DIRECTION:
+            new_dir = TMCC2EngineCommandEnum.REVERSE_DIRECTION
+        else:
+            new_dir = TMCC2EngineCommandEnum.FORWARD_DIRECTION
+
+        # Cancel pending throttle changes
         state.speed = 0
         state.speed_pending = False
-        print(f"TOGGLE_DIR TMCC_ID={state.tmcc_id}")
-        CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, state.tmcc_id, state.speed).send()
-        CommandReq(TMCC2EngineCommandEnum.TOGGLE_DIRECTION, state.tmcc_id).send()
+
+        # Stop locomotive before changing direction
+        CommandReq(
+            TMCC2EngineCommandEnum.ABSOLUTE_SPEED,
+            state.tmcc_id,
+            0
+        ).send()
+
+        CommandReq(new_dir, state.tmcc_id).send()
+
+        print(f"ENGINE {state.tmcc_id}: {new_dir.name}")
+
 
     def halt():
         from pytrain import CommandReq, TMCC1HaltCommandEnum
