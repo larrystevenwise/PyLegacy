@@ -466,6 +466,45 @@ def stevocab_thread(engine_gui, logger):
         return ud, lr
 
     #
+    # Get engine change events from pytrain
+    #
+    from pytrain.db.component_state_store import ComponentStateStore
+
+    pytrain_state = None
+
+    def engine_changed(target):
+        nonlocal pytrain_state
+
+        pytrain_state = None
+
+        if target.tmcc_id is None:
+            return
+
+        pytrain_state = ComponentStateStore.get_state(
+            target.scope,
+            target.tmcc_id,
+            create=False
+        )
+        if pytrain_state is None:
+            return
+
+        state = engine_db.get(target.tmcc_id)
+
+        if state is None:
+            state = StevoCabEngineState(target.tmcc_id)
+            engine_db[target.tmcc_id] = state
+
+        if pytrain_state is not None and not state.speed_pending:
+            state.speed = pytrain_state.target_speed or 0
+
+        print(f"StevoCab: TMCC_ID={state.tmcc_id} TARGET SPEED={state.speed}")
+
+    stop_observing = engine_gui.subscribe(engine_changed)
+
+    # Initialize in case an engine is already selected.
+    engine_changed(engine_gui.current)
+
+    #
     # Wire callbacks
     #
 
@@ -496,6 +535,10 @@ def stevocab_thread(engine_gui, logger):
 
     while True:
         from pytrain import CommandReq, TMCC2EngineCommandEnum, SequenceCommandEnum
+
+        if pytrain_state is not None:
+            # Live PyTrain state is available here.
+            pass
 
         state = current_engine_state(engine_gui)
         if state != None:
