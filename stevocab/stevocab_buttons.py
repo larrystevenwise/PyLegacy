@@ -23,6 +23,7 @@ def stevocab_thread(engine_gui, logger):
 
     from adafruit_ads1x15.ads1115 import ADS1115
     from adafruit_ads1x15.analog_in import AnalogIn
+    from time import monotonic
 
     #
     # Engine database (temporary) to locally cache
@@ -35,6 +36,8 @@ def stevocab_thread(engine_gui, logger):
             self.tmcc_id = tmcc_id
 
             self.speed = 0
+            self.speed_pending = 0
+            self.last_throttle_activity = 0
 
             self.crossing_active = False
 
@@ -131,7 +134,6 @@ def stevocab_thread(engine_gui, logger):
     #
 
     def speed_changed():
-        from pytrain import CommandReq, TMCC2EngineCommandEnum
 
         state = current_engine_state(engine_gui)
         if state == None:
@@ -149,8 +151,11 @@ def stevocab_thread(engine_gui, logger):
             return
 
         encoder.steps = 0
-        print(f"SPEED={state.speed} TMCC_ID={state.tmcc_id}")
-        CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, state.tmcc_id, state.speed).send()
+
+        state.last_throttle_activity = monotonic()
+        state.speed_pending = True
+
+        print(f"PENDING SPEED={state.speed} TMCC_ID={state.tmcc_id}")
 
     def toggle_direction():
         from pytrain import CommandReq, TMCC2EngineCommandEnum
@@ -160,6 +165,7 @@ def stevocab_thread(engine_gui, logger):
             return
 
         state.speed = 0
+        state.speed_pending = False
         print(f"TOGGLE_DIR TMCC_ID={state.tmcc_id}")
         CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, state.tmcc_id, state.speed).send()
         CommandReq(TMCC2EngineCommandEnum.TOGGLE_DIRECTION, state.tmcc_id).send()
@@ -193,6 +199,7 @@ def stevocab_thread(engine_gui, logger):
         if state == None:
             return
         state.speed = 0
+        state.speed_pending = False
         print(f"STOP TMCC_ID={state.tmcc_id}")
         CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, state.tmcc_id, state.speed).send()
 
@@ -255,8 +262,6 @@ def stevocab_thread(engine_gui, logger):
         finally:
             state.crossing_active = False
 
-
-    from time import monotonic
 
     def process_bell(t2_ud, state):
 
@@ -490,7 +495,7 @@ def stevocab_thread(engine_gui, logger):
     #
 
     while True:
-        from pytrain import CommandReq, TMCC2EngineCommandEnum
+        from pytrain import CommandReq, TMCC2EngineCommandEnum, SequenceCommandEnum
 
         state = current_engine_state(engine_gui)
         if state != None:
@@ -526,6 +531,21 @@ def stevocab_thread(engine_gui, logger):
 
             last_t2_ud = t2_ud
             last_t2_lr = t2_lr
+
+        for state in list(engine_db.values()):
+            if (state.speed_pending and
+                monotonic() - state.last_throttle_activity >= 0.150):
+
+                state.speed_pending = False
+
+                print(f"RAMP_SPEED={state.speed} TMCC_ID={state.tmcc_id}")
+
+                CommandReq.send_request(
+                    SequenceCommandEnum.RAMP_SPEED_SEQ,
+                    state.tmcc_id,
+                    state.speed,
+                    CommandScope.ENGINE
+                )
 
         sleep(0.05)
 
