@@ -10,6 +10,7 @@ import logging
 from pytrain import *
 from threading import Thread
 from time import sleep
+import subprocess
 
 #
 # StevoCab controls
@@ -35,7 +36,7 @@ def stevocab_thread(engine_gui, logger):
         def __init__(self, tmcc_id):
             self.tmcc_id = tmcc_id
 
-            self.speed = 0
+            self.pending_target_speed = 0
             self.speed_pending = 0
             self.last_throttle_activity = 0
 
@@ -142,10 +143,10 @@ def stevocab_thread(engine_gui, logger):
         val = encoder.value
 
         if val > 0:
-            state.speed = min(199, state.speed + 1)
+            state.pending_target_speed = min(199, state.pending_target_speed + 1)
 
         elif val < 0:
-            state.speed = max(0, state.speed - 1)
+            state.pending_target_speed = max(0, state.pending_target_speed - 1)
 
         else:
             return
@@ -155,7 +156,7 @@ def stevocab_thread(engine_gui, logger):
         state.last_throttle_activity = monotonic()
         state.speed_pending = True
 
-        print(f"PENDING SPEED={state.speed} TMCC_ID={state.tmcc_id}")
+        print(f"PENDING SPEED={state.pending_target_speed} TMCC_ID={state.tmcc_id}")
 
     def toggle_direction():
         from pytrain import CommandReq, TMCC2EngineCommandEnum
@@ -172,7 +173,7 @@ def stevocab_thread(engine_gui, logger):
             new_dir = TMCC2EngineCommandEnum.FORWARD_DIRECTION
 
         # Cancel pending throttle changes
-        state.speed = 0
+        state.pending_target_speed = 0
         state.speed_pending = False
 
         # Stop locomotive before changing direction
@@ -215,10 +216,10 @@ def stevocab_thread(engine_gui, logger):
         state = current_engine_state(engine_gui)
         if state == None:
             return
-        state.speed = 0
+        state.pending_target_speed = 0
         state.speed_pending = False
         print(f"STOP TMCC_ID={state.tmcc_id}")
-        CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, state.tmcc_id, state.speed).send()
+        CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, state.tmcc_id, state.pending_target_speed).send()
 
     from threading import Thread
     from time import sleep
@@ -374,7 +375,7 @@ def stevocab_thread(engine_gui, logger):
         #
         # Only send when changed
         #
-        if quill > 0 & quill != state.last_quill:
+        if quill > 0 and quill != state.last_quill:
 
             send_quill(quill, state.tmcc_id)
 
@@ -512,9 +513,9 @@ def stevocab_thread(engine_gui, logger):
             engine_db[target.tmcc_id] = state
 
         if pytrain_state is not None and not state.speed_pending:
-            state.speed = pytrain_state.target_speed or 0
+            state.pending_target_speed = pytrain_state.target_speed or 0
 
-        print(f"StevoCab: TMCC_ID={state.tmcc_id} TARGET SPEED={state.speed}")
+        print(f"StevoCab: TMCC_ID={state.tmcc_id} TARGET SPEED={state.pending_target_speed}")
 
     stop_observing = engine_gui.subscribe(engine_changed)
 
@@ -598,12 +599,12 @@ def stevocab_thread(engine_gui, logger):
 
                 state.speed_pending = False
 
-                print(f"RAMP_SPEED={state.speed} TMCC_ID={state.tmcc_id}")
+                print(f"RAMP_SPEED={state.pending_target_speed} TMCC_ID={state.tmcc_id}")
 
                 CommandReq.send_request(
                     SequenceCommandEnum.RAMP_SPEED_SEQ,
                     state.tmcc_id,
-                    state.speed,
+                    state.pending_target_speed,
                     CommandScope.ENGINE
                 )
 
