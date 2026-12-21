@@ -230,56 +230,20 @@ def stevocab_thread(engine_gui, logger):
         print(f"QUILLING_HORN={quill} TMCC_ID={tmcc_id}")
         CommandReq(TMCC2EngineCommandEnum.QUILLING_HORN, tmcc_id, quill).send()
 
-    def crossing_whistle(engine_gui, logging):
-        from pytrain import TMCC2EngineCommandEnum
-
-        #
-        # Ignore if both thumbs are pressed;
-        # shutdown logic owns that gesture.
-        #
+    def crossing_whistle():
         if thumb1_btn.is_pressed:
             return
 
         state = current_engine_state(engine_gui)
-        if state == None:
+        if state is None:
             return
 
-        if state.crossing_active:
-            return
-
-        state.crossing_active = True
-
-        try:
-
-            #
-            # LONG
-            #
-            send_quill(15, state.tmcc_id)
-            sleep(1.10)
-
-            #
-            # LONG
-            #
-            send_quill(15, state.tmcc_id)
-            sleep(1.10)
-
-            #
-            # SHORT
-            #
-            send_quill(8, state.tmcc_id)
-            sleep(0.35)
-
-            #
-            # LONG
-            #
-            send_quill(15, state.tmcc_id)
-            sleep(1.10)
-
-            send_quill(0, state.tmcc_id)
-
-        finally:
-            state.crossing_active = False
-
+        CommandReq.send_request(
+            SequenceCommandEnum.GRADE_CROSSING_SEQ,
+            state.tmcc_id,
+            0,
+            CommandScope.ENGINE
+        )
 
     def process_bell(t2_ud, state):
 
@@ -538,11 +502,7 @@ def stevocab_thread(engine_gui, logger):
     thumb1_btn.when_pressed = stop_train
 
     thumb2_btn.when_held = maybe_shutdown
-    thumb2_btn.when_pressed = lambda: Thread(
-        target=crossing_whistle,
-        args=(engine_gui,logger,),
-        daemon=True
-    ).start()
+    thumb2_btn.when_pressed = crossing_whistle
 
     last_t1_ud, last_t1_lr = normalize_stick(thumb1_updown.value, thumb1_leftright.value)
     last_t2_ud, last_t2_lr = normalize_stick(thumb2_updown.value, thumb2_leftright.value)
