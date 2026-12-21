@@ -60,7 +60,6 @@ def stevocab_thread(engine_gui, logger):
     engine_db = {}
 
     def current_engine_state(engine_gui):
-        from pytrain import TMCC2EngineCommandEnum
 
         tmcc_id = engine_gui.scope_tmcc_id(CommandScope.ENGINE)
         if tmcc_id == 0:
@@ -137,7 +136,7 @@ def stevocab_thread(engine_gui, logger):
     def speed_changed():
 
         state = current_engine_state(engine_gui)
-        if state == None:
+        if state is None:
             return
 
         val = encoder.value
@@ -214,15 +213,13 @@ def stevocab_thread(engine_gui, logger):
             return
 
         state = current_engine_state(engine_gui)
-        if state == None:
+        if state is None:
             return
         state.pending_target_speed = 0
         state.speed_pending = False
         print(f"STOP TMCC_ID={state.tmcc_id}")
         CommandReq(TMCC2EngineCommandEnum.ABSOLUTE_SPEED, state.tmcc_id, state.pending_target_speed).send()
 
-    from threading import Thread
-    from time import sleep
 
     def send_quill(quill, tmcc_id):
         from pytrain import CommandReq, TMCC2EngineCommandEnum
@@ -301,7 +298,6 @@ def stevocab_thread(engine_gui, logger):
 
 
     def process_quilling(t2_ud, state):
-        from pytrain import CommandReq, TMCC2EngineCommandEnum
 
         QUILL_MAP = [
             (12000, 1),
@@ -339,7 +335,7 @@ def stevocab_thread(engine_gui, logger):
         #
         # Only send when changed
         #
-        if quill > 0 and quill != state.last_quill:
+        if quill > 0 and quill is not state.last_quill:
 
             send_quill(quill, state.tmcc_id)
 
@@ -372,7 +368,7 @@ def stevocab_thread(engine_gui, logger):
         # Fire only when entering the zone
         #
 
-        if zone != state.last_coupler_zone:
+        if zone is not state.last_coupler_zone:
 
             if zone == -1:
 
@@ -481,7 +477,7 @@ def stevocab_thread(engine_gui, logger):
 
         print(f"StevoCab: TMCC_ID={state.tmcc_id} TARGET SPEED={state.pending_target_speed}")
 
-    stop_observing = engine_gui.subscribe(engine_changed)
+    engine_gui.subscribe(engine_changed)
 
     # Initialize in case an engine is already selected.
     engine_changed(engine_gui.current)
@@ -504,8 +500,6 @@ def stevocab_thread(engine_gui, logger):
     thumb2_btn.when_held = maybe_shutdown
     thumb2_btn.when_pressed = crossing_whistle
 
-    last_t1_ud, last_t1_lr = normalize_stick(thumb1_updown.value, thumb1_leftright.value)
-    last_t2_ud, last_t2_lr = normalize_stick(thumb2_updown.value, thumb2_leftright.value)
 
     #
     # Thumbstick polling loop
@@ -519,7 +513,7 @@ def stevocab_thread(engine_gui, logger):
             pass
 
         state = current_engine_state(engine_gui)
-        if state != None:
+        if state is not None:
 
             #
             # ud == up/down == thumb stick up/down axis
@@ -547,11 +541,6 @@ def stevocab_thread(engine_gui, logger):
                 CommandReq(TMCC2EngineCommandEnum.BRAKE_SPEED, state.tmcc_id).send()
                 state.last_brake_send = now
 
-            last_t1_ud = t1_ud
-            last_t1_lr = t1_lr
-
-            last_t2_ud = t2_ud
-            last_t2_lr = t2_lr
 
         for state in list(engine_db.values()):
             if (state.speed_pending and
